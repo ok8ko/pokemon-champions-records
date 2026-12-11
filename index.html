@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>宝可梦 Champions 对战记录仪 · 对手队伍情报库</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 左侧导航栏 -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 36 36" width="32" height="32">
+            <circle cx="18" cy="18" r="16" fill="#0f172a" stroke="#38bdf8" stroke-width="2.5"/>
+            <path d="M2 18 H34" stroke="#38bdf8" stroke-width="2.5"/>
+            <path d="M4 18 A14 14 0 0 1 32 18 Z" fill="#ef4444" opacity="0.88"/>
+            <circle cx="18" cy="18" r="5" fill="#0f172a" stroke="#e2e8f0" stroke-width="2.5"/>
+            <circle cx="18" cy="18" r="2" fill="#38bdf8"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">冠军对战记录仪</div>
+          <div class="brand-sub">Champions Battle Logger CN</div>
+        </div>
+      </div>
+
+      <nav class="nav-list" id="navList">
+        <button class="nav-item active" data-view="live">
+          <span class="nav-icon">🎥</span><span>实时 OCR 捕捉</span>
+          <span class="nav-badge" id="badgeLiveState">待机</span>
+        </button>
+        <button class="nav-item" data-view="dashboard">
+          <span class="nav-icon">📊</span><span>数据总览</span>
+        </button>
+        <button class="nav-item" data-view="battles">
+          <span class="nav-icon">⚔️</span><span>对战记录与录入</span>
+          <span class="nav-badge" id="badgeBattles">0</span>
+        </button>
+        <button class="nav-item" data-view="opponents">
+          <span class="nav-icon">🗃️</span><span>对手队伍数据库</span>
+          <span class="nav-badge accent" id="badgeOpponents">0</span>
+        </button>
+        <button class="nav-item" data-view="parties">
+          <span class="nav-icon">🛡️</span><span>我的队伍</span>
+          <span class="nav-badge" id="badgeParties">0</span>
+        </button>
+        <button class="nav-item" data-view="analytics">
+          <span class="nav-icon">📈</span><span>环境与选出分析</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="db-pill" title="本地 SQLite 数据库实时持久化">
+          <span class="status-dot"></span>
+          <span>SQLite 本地库已就绪</span>
+        </div>
+        <div class="footer-actions">
+          <button class="btn btn-ghost btn-sm" id="btnExportJson" title="导出完整数据库备份 JSON">导出备份</button>
+          <button class="btn btn-ghost btn-sm" id="btnImportJson" title="从 JSON 备份导入数据">导入备份</button>
+          <input type="file" id="importFileInput" accept=".json" hidden />
+        </div>
+      </div>
+    </aside>
+
+    <!-- 主内容区 -->
+    <div class="main-wrap">
+      <header class="topbar">
+        <div class="topbar-left">
+          <h1 id="pageTitle">实时 OCR 捕捉</h1>
+          <div class="format-pills" id="globalFormatFilter">
+            <button class="pill active" data-format="">全部规则</button>
+            <button class="pill" data-format="single">单打 6选3</button>
+            <button class="pill" data-format="double">双打 6选4</button>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <button class="btn btn-primary" id="btnQuickLogBattle">＋ 记录新对战</button>
+          <button class="btn btn-accent" id="btnQuickNewOpp">＋ 收藏对手队伍</button>
+          <button class="btn btn-icon" id="btnThemeToggle" title="切换深色 / 浅色主题">🌓</button>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- 0. 实时 OCR 捕捉工作台 -->
+        <section class="view active" id="view-live">
+          <!-- 采集控制条 -->
+          <div class="card live-control-card">
+            <div class="live-controls-row">
+              <label style="min-width:170px">捕捉源类型
+                <select id="liveSourceType">
+                  <option value="camera">采集卡 / 虚拟摄像头（全部）</option>
+                  <option value="virtual">仅虚拟设备（OBS 虚拟摄像头等）</option>
+                  <option value="window">指定游戏 / 投屏窗口</option>
+                  <option value="monitor">整个显示器画面</option>
+                </select>
+              </label>
+              <label style="flex:1;min-width:220px">选择目标窗口 / 设备
+                <select id="liveSourceId"></select>
+              </label>
+              <label style="width:120px">对战规则
+                <select id="liveFormat">
+                  <option value="single">单打 6选3</option>
+                  <option value="double">双打 6选4</option>
+                </select>
+              </label>
+              <label style="width:155px">捕捉分辨率
+                <select id="liveResolution">
+                  <option value="1920x1080" selected>1920×1080 (标准)</option>
+                  <option value="native">原始分辨率（不缩放）</option>
+                </select>
+              </label>
+              <label style="width:125px">采集帧率
+                <select id="liveInterval">
+                  <option value="0.0333" selected>30 帧/秒 (实时)</option>
+                  <option value="0.0667">15 帧/秒</option>
+                  <option value="0.2">5 帧/秒</option>
+                  <option value="1.0">1 帧/秒 (省电)</option>
+                </select>
+              </label>
+              <div class="live-btn-group">
+                <button class="btn btn-ghost" id="btnRefreshSources" title="重新扫描窗口、显示器与摄像头">🔄 刷新源</button>
+                <button class="btn btn-accent" id="btnLiveStart">▶ 开始实时捕捉</button>
+                <button class="btn btn-danger hidden" id="btnLiveStop">⏹ 停止捕捉</button>
+                <button class="btn btn-primary" id="btnLiveCaptureOnce" title="抓取当前一帧测试 OCR">📸 单帧识别</button>
+                <button class="btn btn-ghost" id="btnLiveUploadImg" title="上传或直接 Ctrl+V 粘贴游戏截图测试 OCR">🖼️ 截图测试</button>
+                <input type="file" id="liveImageInput" accept="image/*" hidden />
+              </div>
+            </div>
+
+            <div class="live-options-row mt-12">
+              <label class="checkbox-inline">
+                <input type="checkbox" id="liveAutoCommit" checked />
+                <span>检测到胜负结算后<strong>自动写入对战记录</strong></span>
+              </label>
+              <label class="checkbox-inline">
+                <input type="checkbox" id="liveAutoSaveOpp" checked />
+                <span>自动将对手队伍<strong>保存到【对手队伍数据库】</strong></span>
+              </label>
+              <div class="split-slider-wrap">
+                <span class="muted">我方/对手分界线：</span>
+                <input type="range" id="liveSplitX" min="30" max="70" value="50" />
+                <span id="liveSplitXVal" class="muted">50%</span>
+              </div>
+              <div class="spacer"></div>
+              <span class="muted" id="liveEngineInfo">RapidOCR 中文引擎就绪</span>
+            </div>
+          </div>
+
+          <!-- 6状态实时状态机指示条 -->
+          <div class="stage-bar mt-12" id="liveStageBar">
+            <div class="stage-step" data-stage="WAITING_FOR_MATCH">1. 等待匹配</div>
+            <div class="stage-step" data-stage="TEAM_PREVIEW">2. 选人预览</div>
+            <div class="stage-step" data-stage="IN_BATTLE">3. 实时对战中</div>
+            <div class="stage-step" data-stage="BATTLE_ENDING">4. 结算确认</div>
+            <div class="stage-step" data-stage="COMMITTED">5. 自动入库</div>
+            <div class="stage-meta">
+              <span id="liveMetrics">帧数 0 · 耗时 --ms</span>
+            </div>
+          </div>
+
+          <div class="live-main-grid mt-12">
+            <!-- 左列：画面预览 + ROI 拖拽 + 快捷操作 -->
+            <div class="live-left-col">
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <h3>实时捕捉画面预览</h3>
+                    <span class="muted">原画无遮挡显示；可在画面上<strong>拖拽框选</strong>只识别游戏区，或直接 <strong>Ctrl+V</strong> 粘贴截图测试</span>
+                  </div>
+                  <div class="battle-actions">
+                    <span class="tag hidden" id="liveRoiTag">已设选区</span>
+                    <button class="btn btn-ghost btn-xs hidden" id="btnClearRoi">清除选区</button>
+                  </div>
+                </div>
+
+                <div class="preview-stage" id="livePreviewStage">
+                  <img id="livePreviewImg" class="hidden" alt="实时画面预览" draggable="false" />
+                  <div class="roi-box hidden" id="liveRoiDrawBox"></div>
+                  <div class="preview-placeholder" id="livePreviewEmpty">
+                    <div style="font-size:32px;margin-bottom:8px">🎥</div>
+                    <div>选择上方游戏窗口 / 显示器 / OBS 虚拟摄像头后点击<strong>「开始实时捕捉」</strong></div>
+                    <div class="muted mt-12">也可点击「截图测试」或直接按 <code>Ctrl + V</code> 粘贴一张对战截图立即体验 OCR 自动识别</div>
+                  </div>
+                </div>
+
+                <div class="live-commit-bar mt-12">
+                  <button class="btn btn-accent" id="btnLiveCommitNow">💾 立即结算并写入数据库（含对手队伍库）</button>
+                  <button class="btn btn-primary" id="btnLiveToManual">📝 带入编辑框微调</button>
+                  <button class="btn btn-ghost" id="btnLiveReset">🔄 重置本局缓存</button>
+                </div>
+                <div class="live-error-banner hidden mt-12" id="liveErrorBanner"></div>
+                <div class="live-committed-banner hidden mt-12" id="liveCommittedBanner"></div>
+              </div>
+
+              <!-- 实时 OCR 原始日志 -->
+              <div class="card mt-12">
+                <div class="card-header">
+                  <h3>实时状态机日志与 OCR 原始文本</h3>
+                  <span class="muted" id="liveLastTime">--:--:--</span>
+                </div>
+                <div class="live-log-grid">
+                  <div class="live-log-list" id="liveEventLog"></div>
+                  <div class="live-ocr-raw" id="liveOcrRaw"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 右列：实时识别结果 & 对手情报雷达 -->
+            <div class="live-right-col">
+              <!-- 对手情报雷达 -->
+              <div class="card intel-radar-card" id="liveRadarCard">
+                <div class="card-header">
+                  <h3>🔍 对手队伍情报雷达</h3>
+                  <span class="tag tag-archetype" id="liveRadarBadge">等待识别对手</span>
+                </div>
+                <div id="liveRadarBody" class="compact-list">
+                  <div class="muted">识别到对手 2 只以上宝可梦后，自动检索本地【对手队伍数据库】与历史交手胜率、已知配招及对策笔记。</div>
+                </div>
+              </div>
+
+              <!-- 本局实时捕捉数据结构 -->
+              <div class="card mt-12">
+                <div class="card-header">
+                  <h3>当前对局实时解析</h3>
+                  <span id="liveResultPill"></span>
+                </div>
+
+                <div class="live-meta-pills" id="liveMetaPills"></div>
+
+                <div class="mt-12">
+                  <div class="team-label">我方识别阵容（蓝标=已出战，含携带道具）</div>
+                  <div class="mon-row" id="liveYourTeam"></div>
+                </div>
+
+                <div class="mt-12">
+                  <div class="team-label">对手识别阵容（将自动存入对手队伍库）</div>
+                  <div class="mon-row" id="liveOppTeam"></div>
+                </div>
+
+                <div class="mt-12 hidden" id="liveOppCardsBox">
+                  <div class="team-label">
+                    🎯 对手右侧 6 槽红卡实拍识别
+                    <span class="hint" id="liveLearnedCount">确认 1 次即自动记忆 1080p 红卡模板，下次秒认</span>
+                  </div>
+                  <div class="opp-cards-learn-grid" id="liveOppCardsGrid"></div>
+                </div>
+
+                <div class="mt-12">
+                  <div class="team-label">本局自动探测到的对手道具 / 特性 / 招式 / 太晶</div>
+                  <div id="liveOppRevealed" class="revealed-mini-list"></div>
+                </div>
+
+                <div class="mt-12">
+                  <div class="team-label">实时捕获的战斗消息 / 关键回合</div>
+                  <div id="liveTurnsList" class="live-turns-list"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 1. 数据总览 -->
+        <section class="view" id="view-dashboard">
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-label">当前 Rating</div>
+              <div class="kpi-value" id="kpiRating">--</div>
+              <div class="kpi-sub" id="kpiStreak">等待记录</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">总胜率</div>
+              <div class="kpi-value" id="kpiWinRate">0%</div>
+              <div class="kpi-sub" id="kpiRecord">0胜 0负 0平</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">已记录对战</div>
+              <div class="kpi-value" id="kpiTotalBattles">0</div>
+              <div class="kpi-sub">支持单打 / 双打复盘</div>
+            </div>
+            <div class="kpi-card highlight">
+              <div class="kpi-label">对手队伍数据库</div>
+              <div class="kpi-value" id="kpiOppCount">0</div>
+              <div class="kpi-sub" id="kpiPartyCount">我的队伍：0 支</div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <h3>Rating 走势曲线</h3>
+                <span class="muted">最近 40 场排位变化</span>
+              </div>
+              <div class="chart-box">
+                <canvas id="ratingChart" width="640" height="240"></canvas>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>最近对战记录</h3>
+                <button class="btn btn-link" data-jump="battles">查看全部 →</button>
+              </div>
+              <div id="recentBattlesList" class="compact-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. 对战记录与录入 -->
+        <section class="view" id="view-battles">
+          <div class="toolbar">
+            <div class="search-wrap">
+              <input type="text" id="battleSearch" placeholder="搜索对手名、宝可梦、复盘备注、标签..." />
+            </div>
+            <select id="battleResultFilter">
+              <option value="">全部胜负</option>
+              <option value="win">仅看胜利</option>
+              <option value="lose">仅看失败</option>
+              <option value="draw">仅看平局</option>
+            </select>
+            <button class="btn btn-primary" id="btnNewBattleInView">＋ 录入新对战</button>
+          </div>
+          <div id="battlesList" class="battle-list"></div>
+        </section>
+
+        <!-- 3. 对手队伍数据库 -->
+        <section class="view" id="view-opponents">
+          <div class="toolbar">
+            <div class="search-wrap">
+              <input type="text" id="oppSearch" placeholder="按宝可梦、对手ID、道具、招式、对策笔记搜索..." />
+            </div>
+            <select id="oppArchetypeFilter">
+              <option value="">全部构筑类型</option>
+              <option value="平衡">平衡</option>
+              <option value="天气">天气</option>
+              <option value="受队">受队</option>
+              <option value="强攻">强攻</option>
+              <option value="空间">空间</option>
+              <option value="接力/强化">接力/强化</option>
+              <option value="顺风">顺风</option>
+              <option value="其他">其他</option>
+            </select>
+            <label class="checkbox-pill">
+              <input type="checkbox" id="oppStarredOnly" />
+              <span>⭐ 仅看重点收藏</span>
+            </label>
+            <button class="btn btn-accent" id="btnNewOppInView">＋ 手动新建 / 导入对手队伍</button>
+          </div>
+          <div id="oppTeamsGrid" class="opp-grid"></div>
+        </section>
+
+        <!-- 4. 我的队伍 -->
+        <section class="view" id="view-parties">
+          <div class="toolbar">
+            <div class="muted">设置“当前使用队伍”后，在录入对战时可一键载入己方 6 只宝可梦。</div>
+            <button class="btn btn-primary" id="btnNewParty">＋ 新建我的队伍</button>
+          </div>
+          <div id="partiesGrid" class="opp-grid"></div>
+        </section>
+
+        <!-- 5. 环境与选出分析 -->
+        <section class="view" id="view-analytics">
+          <!-- 洞察概览 KPI -->
+          <div class="kpi-grid" id="analyticsKpiGrid">
+            <div class="kpi-card highlight">
+              <div class="kpi-label">🔥 历史最高 2 只选出组合</div>
+              <div class="kpi-combo" id="anKpiTopPair">--</div>
+              <div class="kpi-sub" id="anKpiTopPairSub">等待对战选出数据</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">🏆 历史最高 3 只选出阵容</div>
+              <div class="kpi-combo" id="anKpiTopTrio">--</div>
+              <div class="kpi-sub" id="anKpiTopTrioSub">等待对战选出数据</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">⚡ 最常用首发</div>
+              <div class="kpi-combo" id="anKpiTopLead">--</div>
+              <div class="kpi-sub" id="anKpiTopLeadSub">统计每局首发位</div>
+            </div>
+            <div class="kpi-card danger-card">
+              <div class="kpi-label">💀 头号天敌预警</div>
+              <div class="kpi-combo" id="anKpiNemesis">--</div>
+              <div class="kpi-sub" id="anKpiNemesisSub">对抗胜率最低对手</div>
+            </div>
+          </div>
+
+          <!-- 2只选出 & 3只选出核心组合 -->
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <h3>🔥 历史最高 2 只共同选出组合（己方双核）</h3>
+                <span class="muted">按共同出战次数与胜率排序</span>
+              </div>
+              <div id="yourTopPairsList" class="combo-list"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>🏆 历史最高 3 只共同选出阵容（己方三核）</h3>
+                <span class="muted">单打完整 3 选 / 双打核心 3 轴</span>
+              </div>
+              <div id="yourTopTriosList" class="combo-list"></div>
+            </div>
+          </div>
+
+          <!-- 首发统计 & 对手常见双核 -->
+          <div class="grid-2 mt-16">
+            <div class="card">
+              <div class="card-header">
+                <h3>⚡ 己方首发表现统计</h3>
+                <span class="muted">单打首发 / 双打双首发组合</span>
+              </div>
+              <div id="yourLeadsList" class="combo-list"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>🎯 对手常见 2 只核心组合</h3>
+                <div class="format-pills" id="oppPairModeToggle">
+                  <button class="pill active" data-opp-pair-mode="team">6人队伍双核</button>
+                  <button class="pill" data-opp-pair-mode="selected">实战共同出战</button>
+                </div>
+              </div>
+              <div id="oppTopPairsList" class="combo-list"></div>
+            </div>
+          </div>
+
+          <!-- 天敌/优势对位 & 环境高频招式/道具 -->
+          <div class="grid-2 mt-16">
+            <div class="card">
+              <div class="card-header">
+                <h3>💀 天敌克星榜 & 🍀 优势对位榜</h3>
+                <span class="muted">快速定位难打与好打的宝可梦</span>
+              </div>
+              <div class="matchup-split">
+                <div>
+                  <div class="team-label" style="color:var(--lose)">⚠️ 最难打（胜率最低）</div>
+                  <div id="nemesisList" class="compact-list"></div>
+                </div>
+                <div>
+                  <div class="team-label" style="color:var(--win)">✅ 最好打（胜率最高）</div>
+                  <div id="favorableList" class="compact-list"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>⚔️ 环境高频暴露招式 & 🎒 常见道具</h3>
+                <span class="muted">汇总实战 OCR 与对手队伍库情报</span>
+              </div>
+              <div class="team-label">高频暴露对手招式</div>
+              <div id="topMovesStrip" class="tag-cloud mb-8"></div>
+              <div class="team-label mt-12">高频对手道具</div>
+              <div id="topItemsStrip" class="tag-cloud"></div>
+            </div>
+          </div>
+
+          <!-- 完整单只明细表 -->
+          <div class="grid-2 mt-16">
+            <div class="card">
+              <div class="card-header">
+                <h3>己方宝可梦选出率与胜率</h3>
+                <span class="muted">按选出次数排序</span>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>宝可梦</th>
+                      <th>入队</th>
+                      <th>选出</th>
+                      <th>首发</th>
+                      <th>选出率</th>
+                      <th>胜率</th>
+                    </tr>
+                  </thead>
+                  <tbody id="yourStatsBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>对手高频宝可梦与对局胜率</h3>
+                <span class="muted">识别环境热门与克星</span>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>对手宝可梦</th>
+                      <th>遭遇次数</th>
+                      <th>对手选出</th>
+                      <th>遭遇率</th>
+                      <th>我方胜率</th>
+                    </tr>
+                  </thead>
+                  <tbody id="oppStatsBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="card mt-16">
+            <div class="card-header">
+              <h3>对手队伍库 · 构筑流派分布</h3>
+              <span class="muted" id="analyticsSummaryMeta">来自对手队伍数据库统计</span>
+            </div>
+            <div id="archetypeBars" class="bar-list"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- 模态框：录入 / 编辑对战 -->
+  <div class="modal-backdrop hidden" id="battleModal">
+    <div class="modal modal-xl">
+      <div class="modal-header">
+        <h2 id="battleModalTitle">记录新对战</h2>
+        <button class="btn btn-icon" data-close-modal="battleModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="bfId" />
+        <div class="form-grid-4">
+          <label>对战规则
+            <select id="bfFormat">
+              <option value="single">单打 (6选3)</option>
+              <option value="double">双打 (6选4)</option>
+            </select>
+          </label>
+          <label>胜负结果
+            <select id="bfResult">
+              <option value="win">胜利 (Win)</option>
+              <option value="lose">失败 (Lose)</option>
+              <option value="draw">平局 (Draw)</option>
+              <option value="unknown">未记录</option>
+            </select>
+          </label>
+          <label>赛季
+            <input type="text" id="bfSeason" value="Season 9" />
+          </label>
+          <label>赛制 / 规则集
+            <input type="text" id="bfRegulation" value="Regulation M-C" />
+          </label>
+        </div>
+
+        <div class="form-grid-4 mt-12">
+          <label>战前 Rating
+            <input type="number" step="0.1" id="bfStartRating" placeholder="如 1680.0" />
+          </label>
+          <label>战后 Rating
+            <input type="number" step="0.1" id="bfEndRating" placeholder="如 1696.5" />
+          </label>
+          <label>对手名称 / ID
+            <input type="text" id="bfOppName" placeholder="如 KantoSun_JP" />
+          </label>
+          <label>对手 Rating
+            <input type="number" step="0.1" id="bfOppRating" placeholder="如 1740.0" />
+          </label>
+        </div>
+
+        <!-- 双方阵容录入 -->
+        <div class="team-entry-grid mt-16">
+          <div class="subpanel">
+            <div class="subpanel-head">
+              <h4>我方 6 只队伍 <span class="hint">点击头像标记出战（首位为首发）</span></h4>
+              <button type="button" class="btn btn-ghost btn-xs" id="btnLoadActiveParty">载入当前队伍</button>
+            </div>
+            <div class="slot-list" id="bfYourSlots"></div>
+          </div>
+
+          <div class="subpanel">
+            <div class="subpanel-head">
+              <h4>对手 6 只队伍 <span class="hint">输入时自动检索数据库情报</span></h4>
+              <button type="button" class="btn btn-ghost btn-xs" id="btnClearOppSlots">清空</button>
+            </div>
+            <div class="slot-list" id="bfOppSlots"></div>
+          </div>
+        </div>
+
+        <!-- 实时对手情报匹配面板 -->
+        <div class="intel-panel mt-12 hidden" id="liveIntelPanel">
+          <div class="intel-head">
+            <span>🔍 数据库实时情报匹配（发现相似对手队伍或历史交手）</span>
+            <span class="intel-count" id="liveIntelCount"></span>
+          </div>
+          <div id="liveIntelBody" class="intel-body"></div>
+        </div>
+
+        <!-- 对手已暴露信息（道具/招式） -->
+        <div class="subpanel mt-12">
+          <div class="subpanel-head">
+            <h4>对手已暴露配置（可选，保存至对手队伍库时自动合并）</h4>
+          </div>
+          <div id="bfRevealedContainer" class="revealed-grid"></div>
+        </div>
+
+        <!-- 关键回合复盘 -->
+        <div class="subpanel mt-12">
+          <div class="subpanel-head">
+            <h4>关键回合复盘时间线（可选）</h4>
+            <button type="button" class="btn btn-ghost btn-xs" id="btnAddTurnRow">＋ 添加回合</button>
+          </div>
+          <div id="bfTurnsContainer" class="turns-editor"></div>
+        </div>
+
+        <div class="form-grid-2 mt-12">
+          <label>标签（逗号分隔）
+            <input type="text" id="bfTags" placeholder="例如：晴天, 选出失误, 关键猜拳" />
+          </label>
+          <label>对手构筑类型（保存到数据库时使用）
+            <select id="bfOppArchetype">
+              <option value="平衡">平衡</option>
+              <option value="天气">天气</option>
+              <option value="受队">受队</option>
+              <option value="强攻">强攻</option>
+              <option value="空间">空间</option>
+              <option value="接力/强化">接力/强化</option>
+              <option value="顺风">顺风</option>
+              <option value="其他">其他</option>
+            </select>
+          </label>
+        </div>
+
+        <label class="mt-12 block">复盘笔记 / 对策备忘
+          <textarea id="bfMemo" rows="3" placeholder="记录选出思路、胜负手、下次再遇到这套队伍的应对策略..."></textarea>
+        </label>
+
+        <div class="save-opp-banner mt-12">
+          <label class="checkbox-inline">
+            <input type="checkbox" id="bfSaveOppToDb" checked />
+            <span><strong>同时将对手队伍保存到【对手队伍数据库】</strong>（若库中已有 ≥4 只相同的相似队伍，将自动合并已暴露道具/招式并增加遭遇次数）</span>
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" data-close-modal="battleModal">取消</button>
+        <button class="btn btn-primary" id="btnSaveBattle">保存对战记录</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 模态框：对手队伍详情 / 编辑 -->
+  <div class="modal-backdrop hidden" id="oppTeamModal">
+    <div class="modal modal-xl">
+      <div class="modal-header">
+        <h2 id="oppModalTitle">对手队伍详情</h2>
+        <div class="modal-header-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="btnOppImportShowdown">📋 Showdown 文本导入</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btnOppExportShowdown">📤 复制 Showdown 文本</button>
+          <button class="btn btn-icon" data-close-modal="oppTeamModal">✕</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="otId" />
+        <div class="form-grid-4">
+          <label>队伍标题
+            <input type="text" id="otName" placeholder="如：喷Y晴天 + 快龙仆刀轴" />
+          </label>
+          <label>对手 ID / 备注名
+            <input type="text" id="otOppName" placeholder="对手昵称或编号" />
+          </label>
+          <label>对战规则
+            <select id="otFormat">
+              <option value="single">单打 (6选3)</option>
+              <option value="double">双打 (6选4)</option>
+            </select>
+          </label>
+          <label>构筑流派
+            <select id="otArchetype">
+              <option value="平衡">平衡</option>
+              <option value="天气">天气</option>
+              <option value="受队">受队</option>
+              <option value="强攻">强攻</option>
+              <option value="空间">空间</option>
+              <option value="接力/强化">接力/强化</option>
+              <option value="顺风">顺风</option>
+              <option value="其他">其他</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="form-grid-4 mt-12">
+          <label>对手最高 Rating
+            <input type="number" step="0.1" id="otRating" placeholder="如 1750" />
+          </label>
+          <label>威胁等级 (1-5星)
+            <select id="otThreat">
+              <option value="1">★☆☆☆☆ (1 - 轻松应对)</option>
+              <option value="2">★★☆☆☆ (2 - 较易应对)</option>
+              <option value="3" selected>★★★☆☆ (3 - 势均力敌)</option>
+              <option value="4">★★★★☆ (4 - 高威胁)</option>
+              <option value="5">★★★★★ (5 - 重点难敌)</option>
+            </select>
+          </label>
+          <label>遭遇次数
+            <input type="number" min="1" id="otEncounter" value="1" />
+          </label>
+          <label class="checkbox-field">
+            <span>重点收藏</span>
+            <label class="checkbox-inline"><input type="checkbox" id="otStarred" /> ⭐ 置顶标星</label>
+          </label>
+        </div>
+
+        <!-- 18 属性防御弱点扫描 -->
+        <div class="subpanel mt-12">
+          <div class="subpanel-head">
+            <h4>🛡️ 对手队伍 18 属性防御盲点扫描 <span class="hint">自动找出对手联防最脆弱的突破属性</span></h4>
+          </div>
+          <div id="otWeaknessScan" class="weakness-strip"></div>
+        </div>
+
+        <!-- 6只宝可梦详细配置 -->
+        <div class="mt-12">
+          <div class="subpanel-head">
+            <h4>对手 6 只宝可梦配置（支持中/英/日文自动补全）</h4>
+          </div>
+          <div id="otSlotsGrid" class="mon-build-grid"></div>
+        </div>
+
+        <div class="form-grid-2 mt-12">
+          <label>标签（逗号分隔）
+            <input type="text" id="otTags" placeholder="如：高分段常见, 隐形岩有效, 防盐腌" />
+          </label>
+          <label>赛季 / 规则
+            <input type="text" id="otSeason" value="Season 9" />
+          </label>
+        </div>
+
+        <label class="mt-12 block">应对策略 / 选出对策笔记
+          <textarea id="otCounterNotes" rows="3" placeholder="写下针对这套对手队伍的推荐首发、必选宝可梦、需要注意的道具/太晶盲点..."></textarea>
+        </label>
+
+        <!-- 关联历史对战 -->
+        <div class="subpanel mt-12 hidden" id="otRelatedBattlesBox">
+          <div class="subpanel-head">
+            <h4>关联的历史交手记录</h4>
+          </div>
+          <div id="otRelatedBattlesList" class="compact-list"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-danger hidden" id="btnDeleteOppTeam">删除此队伍</button>
+        <div class="spacer"></div>
+        <button class="btn btn-ghost" data-close-modal="oppTeamModal">取消</button>
+        <button class="btn btn-accent" id="btnSaveOppTeam">保存到对手数据库</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 模态框：我的队伍编辑 -->
+  <div class="modal-backdrop hidden" id="partyModal">
+    <div class="modal modal-xl">
+      <div class="modal-header">
+        <h2 id="partyModalTitle">新建我的队伍</h2>
+        <div class="modal-header-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="btnPartyImportShowdown">📋 Showdown 文本导入</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btnPartyExportShowdown">📤 复制 Showdown 文本</button>
+          <button class="btn btn-icon" data-close-modal="partyModal">✕</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="mpId" />
+        <div class="form-grid-4">
+          <label>队伍名称
+            <input type="text" id="mpName" placeholder="如：冠军单打·龙钢妖平衡轴" />
+          </label>
+          <label>对战规则
+            <select id="mpFormat">
+              <option value="single">单打 (6选3)</option>
+              <option value="double">双打 (6选4)</option>
+            </select>
+          </label>
+          <label>赛季
+            <input type="text" id="mpSeason" value="Season 9" />
+          </label>
+          <label class="checkbox-field">
+            <span>默认启用</span>
+            <label class="checkbox-inline"><input type="checkbox" id="mpActive" checked /> 设为当前使用队伍</label>
+          </label>
+        </div>
+
+        <div id="mpSlotsGrid" class="mon-build-grid mt-12"></div>
+
+        <label class="mt-12 block">构筑思路 / 选出模板
+          <textarea id="mpNotes" rows="3" placeholder="记录核心联防轴、常见选出组合..."></textarea>
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-danger hidden" id="btnDeleteParty">删除队伍</button>
+        <div class="spacer"></div>
+        <button class="btn btn-ghost" data-close-modal="partyModal">取消</button>
+        <button class="btn btn-primary" id="btnSaveParty">保存队伍</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 模态框：Showdown 文本导入 -->
+  <div class="modal-backdrop hidden" id="showdownModal">
+    <div class="modal modal-md">
+      <div class="modal-header">
+        <h2>粘贴 Showdown 队伍文本</h2>
+        <button class="btn btn-icon" data-close-modal="showdownModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted mb-8">支持英文或中文 Showdown / Pokepaste 格式，会自动解析宝可梦、道具、特性、性格、努力值、太晶属性与配招并转换为中文名。</p>
+        <textarea id="showdownTextarea" rows="12" placeholder="Garchomp @ Focus Sash&#10;Ability: Rough Skin&#10;Tera Type: Ground&#10;EVs: 252 Atk / 4 Def / 252 Spe&#10;Jolly Nature&#10;- Earthquake&#10;- Outrage&#10;- Stealth Rock&#10;- Swords Dance"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" data-close-modal="showdownModal">取消</button>
+        <button class="btn btn-primary" id="btnApplyShowdown">解析并填入</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 全局自动补全浮层 -->
+  <div class="ac-dropdown hidden" id="acDropdown"></div>
+  <!-- Toast 通知 -->
+  <div class="toast-stack" id="toastStack"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
