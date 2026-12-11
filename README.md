@@ -141,6 +141,15 @@ python app.py 8765
 
 ---
 
+📜 开源协议
+
+本项目代码基于 MIT License 开源，允许自由使用、修改与分发，只需保留原作者版权声明与许可文件。
+
+第三方模型与图鉴资源（如 RapidOCR / PaddleOCR 开源模型、PokeAPI 图标与图鉴数据等）遵循其各自原有开源协议。
+
+
+
+
 ## 📄 免责声明
 
 本项目为纯本地离线对战复盘与个人数据记录辅助工具，不修改游戏内存、不拦截游戏网络数据包，仅基于画面捕捉与 OCR/视觉识别辅助玩家复盘整理个人战绩。Pokémon 及相关角色名称与商标版权均归 The Pokémon Company / Nintendo / Game Freak / Creatures 所有。
