@@ -1,4 +1,3 @@
-
 ## ✨ 核心亮点
 
 ### 1. 🎥 30 FPS 实时捕捉 + 中英日三语 OCR + 本地 ViT 视觉识别
@@ -67,8 +66,19 @@ model/
 └── ocr_ja/                      # （可选）日文对手名识别模型
     ├── japan_PP-OCRv4_rec_infer.onnx
     └── japan_dict.txt
+### 2. 下载模型文件（一键自动下载 / 首次启动自动拉取）
+运行一键脚本，自动从 GitHub Releases 与开源镜像拉取 `model.safetensors`（ViT-1025 宝可梦识别模型）及日文对手名识别模型：
+```bash
+python download_models.py
 ```
 > **说明**：即使未放置 `model.safetensors`，程序依然可完整运行全部 OCR 识别、手动录入、对手队伍数据库与选出分析功能。
+> 若直接双击 `启动对战记录仪.bat`，首次启动时也会自动检测并下载缺失的模型文件。
+
+如需手动下载，请将以下文件放入对应目录：
+- **[model.safetensors (GitHub Releases v1.0.0)](https://github.com/ok8ko/-/releases/download/v1.0.0/model.safetensors)** → 放入 `model/model.safetensors`（首次运行自动无损编译为 `model/vit_pokemon.onnx`）
+- 日文名识别模型（可选）→ 放入 `model/ocr_ja/japan_PP-OCRv4_rec_infer.onnx` 与 `model/ocr_ja/japan_dict.txt`
+
+> **说明**：即使未下载视觉模型，程序依然可完整运行全部 OCR 识别、手动录入、对手队伍数据库与选出分析功能。
 
 ### 3. 一键启动
 双击根目录下的 **`启动对战记录仪.bat`**（会自动清理旧的 8765 端口进程并打开浏览器），或命令行运行：
@@ -113,6 +123,7 @@ python app.py 8765
 │   ├── icons/              # 1,025 张本地透明 PNG 宝可梦图标
 │   └── opp_templates/      # 用户确认后自动学习的 1080p 红卡模板
 ├── model/                  # 本地 ViT 视觉模型与日文 OCR 模型目录
+├── download_models.py      # 一键自动下载模型权重脚本（GitHub Releases + 日文 OCR）
 ├── requirements.txt        # Python 依赖清单
 └── 启动对战记录仪.bat       # Windows 一键启动脚本（自动清理端口冲突）
 ```
